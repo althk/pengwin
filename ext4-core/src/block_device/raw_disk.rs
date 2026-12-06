@@ -11,7 +11,7 @@ mod windows_impl {
         CreateFileW, FILE_FLAG_NO_BUFFERING, FILE_SHARE_READ, FILE_SHARE_WRITE,
         OPEN_EXISTING,
     };
-    use windows_sys::Win32::Foundation::GENERIC_READ;
+    use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
     use windows_sys::Win32::Storage::FileSystem::FlushFileBuffers;
     use windows_sys::Win32::System::IO::DeviceIoControl;
     use windows_sys::Win32::System::Ioctl::{
@@ -27,7 +27,17 @@ mod windows_impl {
     }
 
     impl RawDiskDevice {
+        /// Open the device read-only. Writes will fail with access denied.
         pub fn open(path: &std::path::Path) -> Result<Self, BlockDeviceError> {
+            Self::open_with_access(path, GENERIC_READ)
+        }
+
+        /// Open the device for both reading and writing.
+        pub fn open_rw(path: &std::path::Path) -> Result<Self, BlockDeviceError> {
+            Self::open_with_access(path, GENERIC_READ | GENERIC_WRITE)
+        }
+
+        fn open_with_access(path: &std::path::Path, access: u32) -> Result<Self, BlockDeviceError> {
             let wide: Vec<u16> = path
                 .as_os_str()
                 .encode_wide()
@@ -37,7 +47,7 @@ mod windows_impl {
             let handle = unsafe {
                 CreateFileW(
                     wide.as_ptr(),
-                    GENERIC_READ,
+                    access,
                     FILE_SHARE_READ | FILE_SHARE_WRITE,
                     std::ptr::null(),
                     OPEN_EXISTING,
@@ -125,6 +135,10 @@ pub struct RawDiskDevice;
 #[cfg(not(windows))]
 impl RawDiskDevice {
     pub fn open(_path: &std::path::Path) -> Result<Self, BlockDeviceError> {
+        Err(BlockDeviceError::NotSupported("RawDiskDevice is Windows-only"))
+    }
+
+    pub fn open_rw(_path: &std::path::Path) -> Result<Self, BlockDeviceError> {
         Err(BlockDeviceError::NotSupported("RawDiskDevice is Windows-only"))
     }
 }

@@ -79,9 +79,10 @@ fn cmd_mount(
 
         #[cfg(windows)]
         {
-            let dev = ext4_core::block_device::raw_disk::RawDiskDevice::open(
-                std::path::Path::new(source),
-            )?;
+            // Open the raw device with write access only when RW was requested.
+            use ext4_core::block_device::raw_disk::RawDiskDevice;
+            let path = std::path::Path::new(source);
+            let dev = if rw { RawDiskDevice::open_rw(path)? } else { RawDiskDevice::open(path)? };
             let dev = CachedBlockDevice::new(dev, 4096);
             mount_fs(open_fs(dev, rw, force)?, source, drive, &mountpoint, rw)
         }

@@ -1,5 +1,5 @@
 use ext4_core::block_device::BlockDevice;
-use ext4_core::alloc::{Allocator, inode_alloc};
+use ext4_core::alloc::{AllocError, Allocator, inode_alloc};
 use ext4_core::dir_write::{dir_add_entry, dir_file_type};
 use ext4_core::inode_write::{update_inode, InodeUpdate};
 use winfsp::filesystem::OpenFileInfo;
@@ -76,7 +76,13 @@ impl<D: BlockDevice + Send + Sync + 'static> Ext4Fs<D> {
             let new_inode_num = {
                 let mut alloc = Allocator::new(&self.dev, &self.sb, &mut gdt);
                 alloc.alloc_inode(&mut txn, is_dir, parent_group)
-                    .map_err(|_| STATUS_DISK_FULL)?
+                    .map_err(|e| {
+                        tracing::error!(path = %path, "alloc_inode failed: {e}");
+                        match e {
+                            AllocError::NoFreeInodes => STATUS_DISK_FULL,
+                            _ => STATUS_INTERNAL_ERROR,
+                        }
+                    })?
             };
 
             inode_alloc::init_inode(&self.dev, &self.sb, &gdt, &mut txn,
